@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f7f1e8" />
+    <meta name="description" content="Ein ruhiger Ort für deine Gedanken und Erinnerungen." />
+    <link rel="stylesheet" href="styles.css" />
+    <title>Bei mir – Mein Journal</title>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="#today" aria-label="Zur Startseite">
+          <span class="brand-mark">✦</span>
+          <span>Bei mir</span>
+        </a>
+        <button class="icon-button" id="themeButton" type="button" aria-label="Darstellung wechseln">☾</button>
+      </header>
+
+      <main>
+        <section class="view active" id="todayView" data-view="today">
+          <div class="date-line" id="todayDate"></div>
+          <h1>Wie geht es dir heute?</h1>
+          <p class="intro">Nimm dir einen kleinen Moment nur für dich.</p>
+
+          <form class="entry-card" id="entryForm">
+            <fieldset class="mood-fieldset">
+              <legend>Deine Stimmung</legend>
+              <div class="mood-picker" id="moodPicker">
+                <button type="button" class="mood" data-mood="schwer" data-emoji="😔"><span>😔</span><small>Schwer</small></button>
+                <button type="button" class="mood" data-mood="ruhig" data-emoji="😌"><span>😌</span><small>Ruhig</small></button>
+                <button type="button" class="mood" data-mood="okay" data-emoji="🙂"><span>🙂</span><small>Okay</small></button>
+                <button type="button" class="mood" data-mood="gut" data-emoji="😊"><span>😊</span><small>Gut</small></button>
+                <button type="button" class="mood" data-mood="glücklich" data-emoji="🥰"><span>🥰</span><small>Glücklich</small></button>
+              </div>
+            </fieldset>
+
+            <label class="writing-label" for="entryText">Was möchtest du festhalten?</label>
+            <textarea id="entryText" maxlength="3000" placeholder="Heute war ..." required></textarea>
+            <div class="writing-meta">
+              <span>Nur auf diesem Gerät gespeichert</span>
+              <span id="characterCount">0 / 3000</span>
+            </div>
+
+            <div class="tag-row" aria-label="Eintrag markieren">
+              <button class="tag" type="button" data-tag="Alltag">☕ Alltag</button>
+              <button class="tag" type="button" data-tag="Gedanke">☁ Gedanke</button>
+              <button class="tag" type="button" data-tag="Highlight">✦ Highlight</button>
+              <button class="tag" type="button" data-tag="Urlaub">⌖ Urlaub</button>
+            </div>
+
+            <button class="primary-button" type="submit">Eintrag speichern</button>
+            <p class="form-message" id="formMessage" role="status"></p>
+          </form>
+        </section>
+
+        <section class="view" id="entriesView" data-view="entries">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">Deine Geschichte</p>
+              <h1>Erinnerungen</h1>
+            </div>
+            <span class="entry-count" id="entryCount">0 Einträge</span>
+          </div>
+          <div class="empty-state" id="emptyState">
+            <span>✎</span>
+            <h2>Dein Journal wartet auf dich</h2>
+            <p>Deine gespeicherten Gedanken erscheinen hier.</p>
+            <button class="secondary-button" type="button" data-navigate="today">Ersten Eintrag schreiben</button>
+          </div>
+          <div class="timeline" id="timeline"></div>
+        </section>
+      </main>
+
+      <nav class="bottom-nav" aria-label="Hauptnavigation">
+        <button class="nav-item active" type="button" data-navigate="today"><span>⌂</span>Heute</button>
+        <button class="new-entry-button" type="button" data-navigate="today" aria-label="Neuen Eintrag schreiben">＋</button>
+        <button class="nav-item" type="button" data-navigate="entries"><span>☷</span>Einträge</button>
+      </nav>
+    </div>
+
+    <template id="entryTemplate">
+      <article class="timeline-entry">
+        <div class="timeline-dot"></div>
+        <div class="entry-content">
+          <div class="entry-header">
+            <div><span class="entry-emoji"></span><strong class="entry-date"></strong></div>
+            <button class="delete-button" type="button" aria-label="Eintrag löschen">×</button>
+          </div>
+          <p class="entry-text"></p>
+          <span class="entry-tag"></span>
+        </div>
+      </article>
+    </template>
+
+    <script src="app.js"></script>
+  </body>
+</html>
