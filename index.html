@@ -24,6 +24,23 @@
           <h1>Wie geht es dir heute?</h1>
           <p class="intro">Nimm dir einen kleinen Moment nur für dich.</p>
 
+          <section class="todo-card" aria-labelledby="todoTitle">
+            <div class="todo-heading">
+              <div>
+                <p class="eyebrow">Heute</p>
+                <h2 id="todoTitle">Was möchtest du schaffen?</h2>
+              </div>
+              <span class="todo-progress" id="todoProgress">0 von 0</span>
+            </div>
+            <form class="todo-form" id="todoForm">
+              <input id="todoInput" type="text" maxlength="120" placeholder="Neue Aufgabe …" aria-label="Neue Aufgabe" required disabled />
+              <button type="submit" aria-label="Aufgabe hinzufügen" disabled>＋</button>
+            </form>
+            <div class="todo-list" id="todoList"></div>
+            <p class="todo-empty" id="todoEmpty">Noch nichts geplant – halte den Tag leicht.</p>
+            <p class="todo-message" id="todoMessage" role="status"></p>
+          </section>
+
           <form class="entry-card" id="entryForm">
             <fieldset class="mood-fieldset">
               <legend>Deine Stimmung</legend>
@@ -135,6 +152,22 @@
           <div class="entry-gallery"></div>
           <div class="entry-audio"></div>
           <div class="entry-details"><span class="entry-score"></span><span class="entry-tag"></span></div>
+        </div>
+      </article>
+    </template>
+
+    <template id="todoTimelineTemplate">
+      <article class="timeline-entry todo-timeline-entry">
+        <div class="timeline-dot"></div>
+        <div class="entry-content">
+          <div class="entry-header">
+            <div><span class="entry-emoji">✓</span><strong class="entry-date"></strong></div>
+            <span class="completed-label">Erledigt</span>
+          </div>
+          <div class="timeline-todo">
+            <span class="timeline-check">✓</span>
+            <span class="todo-text"></span>
+          </div>
         </div>
       </article>
     </template>

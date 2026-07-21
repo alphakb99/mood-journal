@@ -1,6 +1,6 @@
 const JournalDB = (() => {
   const DB_NAME = "bei-mir-journal";
-  const DB_VERSION = 1;
+  const DB_VERSION = 2;
   const MIGRATION_KEY = "bei-mir-indexeddb-migration-v1";
   let database;
 
@@ -32,6 +32,11 @@ const JournalDB = (() => {
         if (!db.objectStoreNames.contains("media")) {
           const media = db.createObjectStore("media", { keyPath: "id" });
           media.createIndex("entryId", "entryId");
+        }
+        if (!db.objectStoreNames.contains("todos")) {
+          const todos = db.createObjectStore("todos", { keyPath: "id" });
+          todos.createIndex("date", "date");
+          todos.createIndex("completedAt", "completedAt");
         }
       });
 
@@ -105,14 +110,17 @@ const JournalDB = (() => {
     await transactionAsPromise(transaction);
   }
 
-  async function replaceAll(entries, media) {
-    const transaction = database.transaction(["entries", "media"], "readwrite");
+  async function replaceAll(entries, media, todos = []) {
+    const transaction = database.transaction(["entries", "media", "todos"], "readwrite");
     const entryStore = transaction.objectStore("entries");
     const mediaStore = transaction.objectStore("media");
+    const todoStore = transaction.objectStore("todos");
     entryStore.clear();
     mediaStore.clear();
+    todoStore.clear();
     entries.forEach((entry) => entryStore.put(entry));
     media.forEach((item) => mediaStore.put(item));
+    todos.forEach((todo) => todoStore.put(todo));
     await transactionAsPromise(transaction);
   }
 
@@ -120,8 +128,15 @@ const JournalDB = (() => {
     init,
     getAllEntries: () => getAll("entries"),
     getAllMedia: () => getAll("media"),
+    getAllTodos: () => getAll("todos"),
     putEntry: (entry) => put("entries", entry),
     putMedia: (media) => put("media", media),
+    putTodo: (todo) => put("todos", todo),
+    deleteTodo: (id) => {
+      const transaction = database.transaction("todos", "readwrite");
+      transaction.objectStore("todos").delete(id);
+      return transactionAsPromise(transaction);
+    },
     putEntryWithMedia,
     deleteEntry,
     replaceAll,

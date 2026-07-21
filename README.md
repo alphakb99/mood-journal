@@ -8,6 +8,7 @@ Eine kleine, mobile Journal-Web-App. Der erste Stand unterstützt:
 - vollständiger JSON-Export und Import für Backups
 - bis zu 6 komprimierte Bilder pro Eintrag
 - bis zu 3 Sprachmemos pro Eintrag mit maximal 10 Minuten Aufnahmezeit
+- tägliche To-do-Liste mit erledigten Aufgaben in der Timeline
 - chronologische Timeline
 - helle und dunkle Darstellung
 
