@@ -41,11 +41,32 @@
             </fieldset>
 
             <label class="writing-label" for="entryText">Was möchtest du festhalten?</label>
-            <textarea id="entryText" maxlength="3000" placeholder="Heute war ..." required></textarea>
+            <textarea id="entryText" maxlength="3000" placeholder="Heute war ..."></textarea>
             <div class="writing-meta">
               <span>Nur auf diesem Gerät gespeichert</span>
               <span id="characterCount">0 / 3000</span>
             </div>
+
+            <section class="media-composer" aria-labelledby="mediaTitle">
+              <div class="media-heading">
+                <div>
+                  <strong id="mediaTitle">Erinnerungen hinzufügen</strong>
+                  <small>Fotos und Sprachnotizen bleiben auf deinem Gerät.</small>
+                </div>
+                <span id="mediaCount">0 Anhänge</span>
+              </div>
+              <div class="media-buttons">
+                <button class="media-button" id="imageButton" type="button"><span>▧</span> Bilder</button>
+                <button class="media-button" id="recordButton" type="button"><span>●</span> Sprachmemo</button>
+                <input id="imageInput" type="file" accept="image/*" multiple hidden />
+              </div>
+              <div class="recording-status" id="recordingStatus" hidden>
+                <i></i><span>Aufnahme läuft</span><strong id="recordingTime">00:00</strong>
+              </div>
+              <div class="image-previews" id="imagePreviews"></div>
+              <div class="audio-previews" id="audioPreviews"></div>
+              <p class="media-message" id="mediaMessage" role="status"></p>
+            </section>
 
             <div class="tag-row" aria-label="Eintrag markieren">
               <button class="tag" type="button" data-tag="Alltag">☕ Alltag</button>
@@ -111,6 +132,8 @@
             <button class="delete-button" type="button" aria-label="Eintrag löschen">×</button>
           </div>
           <p class="entry-text"></p>
+          <div class="entry-gallery"></div>
+          <div class="entry-audio"></div>
           <div class="entry-details"><span class="entry-score"></span><span class="entry-tag"></span></div>
         </div>
       </article>

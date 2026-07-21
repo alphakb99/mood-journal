@@ -7,6 +7,7 @@ const state = {
   emoji: "🙂",
   tag: null,
   entries: [],
+  pendingMedia: [],
 };
 
 const form = document.querySelector("#entryForm");
@@ -29,6 +30,22 @@ const persistButton = document.querySelector("#persistButton");
 const storageIndicator = document.querySelector("#storageIndicator");
 const dataMessage = document.querySelector("#dataMessage");
 const saveButton = document.querySelector("#saveButton");
+const imageButton = document.querySelector("#imageButton");
+const imageInput = document.querySelector("#imageInput");
+const imagePreviews = document.querySelector("#imagePreviews");
+const audioPreviews = document.querySelector("#audioPreviews");
+const recordButton = document.querySelector("#recordButton");
+const recordingStatus = document.querySelector("#recordingStatus");
+const recordingTime = document.querySelector("#recordingTime");
+const mediaCount = document.querySelector("#mediaCount");
+const mediaMessage = document.querySelector("#mediaMessage");
+
+let mediaRecorder = null;
+let recordingStream = null;
+let recordingChunks = [];
+let recordingStartedAt = 0;
+let recordingTimer = null;
+let timelineObjectUrls = [];
 
 function formatToday() {
   return new Intl.DateTimeFormat("de-DE", {
@@ -59,9 +76,22 @@ function navigate(viewName) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
-function renderEntries() {
+async function renderEntries() {
+  timelineObjectUrls.forEach((url) => URL.revokeObjectURL(url));
+  timelineObjectUrls = [];
   timeline.replaceChildren();
   const entries = [...state.entries].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  let mediaItems = [];
+  try {
+    mediaItems = await JournalDB.getAllMedia();
+  } catch {
+    mediaItems = [];
+  }
+  const mediaByEntry = new Map();
+  mediaItems.forEach((item) => {
+    if (!mediaByEntry.has(item.entryId)) mediaByEntry.set(item.entryId, []);
+    mediaByEntry.get(item.entryId).push(item);
+  });
   emptyState.hidden = entries.length > 0;
   timeline.hidden = entries.length === 0;
   entryCount.textContent = `${entries.length} ${entries.length === 1 ? "Eintrag" : "Einträge"}`;
@@ -71,6 +101,27 @@ function renderEntries() {
     fragment.querySelector(".entry-emoji").textContent = entry.emoji;
     fragment.querySelector(".entry-date").textContent = formatEntryDate(entry.createdAt);
     fragment.querySelector(".entry-text").textContent = entry.text;
+    const gallery = fragment.querySelector(".entry-gallery");
+    const audioList = fragment.querySelector(".entry-audio");
+    (mediaByEntry.get(entry.id) ?? []).forEach((item) => {
+      const url = URL.createObjectURL(item.blob);
+      timelineObjectUrls.push(url);
+      if (item.type === "image") {
+        const image = document.createElement("img");
+        image.src = url;
+        image.alt = item.name ? `Journalfoto ${item.name}` : "Journalfoto";
+        image.loading = "lazy";
+        image.addEventListener("click", () => window.open(url, "_blank", "noopener"));
+        gallery.append(image);
+      }
+      if (item.type === "audio") {
+        const audio = document.createElement("audio");
+        audio.src = url;
+        audio.controls = true;
+        audio.preload = "metadata";
+        audioList.append(audio);
+      }
+    });
     const score = fragment.querySelector(".entry-score");
     score.textContent = entry.moodScore ? `${entry.moodScore}/100` : "";
     score.hidden = !entry.moodScore;
@@ -98,6 +149,7 @@ function resetForm() {
   state.tag = null;
   document.querySelectorAll(".tag").forEach((button) => button.classList.remove("selected"));
   characterCount.textContent = "0 / 3000";
+  clearPendingMedia();
 }
 
 document.querySelector("#todayDate").textContent = formatToday();
@@ -142,28 +194,257 @@ textInput.addEventListener("input", () => {
   characterCount.textContent = `${textInput.value.length} / 3000`;
 });
 
+function createId() {
+  return crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
+}
+
+function updateMediaCount() {
+  const count = state.pendingMedia.length;
+  mediaCount.textContent = `${count} ${count === 1 ? "Anhang" : "Anhänge"}`;
+}
+
+function removePendingMedia(id) {
+  const item = state.pendingMedia.find((media) => media.id === id);
+  if (item?.previewUrl) URL.revokeObjectURL(item.previewUrl);
+  state.pendingMedia = state.pendingMedia.filter((media) => media.id !== id);
+  renderPendingMedia();
+}
+
+function renderPendingMedia() {
+  imagePreviews.replaceChildren();
+  audioPreviews.replaceChildren();
+
+  state.pendingMedia.forEach((item) => {
+    if (item.type === "image") {
+      const preview = document.createElement("div");
+      preview.className = "image-preview";
+      const image = document.createElement("img");
+      image.src = item.previewUrl;
+      image.alt = "Ausgewähltes Journalfoto";
+      const removeButton = document.createElement("button");
+      removeButton.className = "remove-media";
+      removeButton.type = "button";
+      removeButton.setAttribute("aria-label", "Bild entfernen");
+      removeButton.textContent = "×";
+      removeButton.addEventListener("click", () => removePendingMedia(item.id));
+      preview.append(image, removeButton);
+      imagePreviews.append(preview);
+    }
+
+    if (item.type === "audio") {
+      const preview = document.createElement("div");
+      preview.className = "audio-preview";
+      const audio = document.createElement("audio");
+      audio.src = item.previewUrl;
+      audio.controls = true;
+      audio.preload = "metadata";
+      const removeButton = document.createElement("button");
+      removeButton.className = "remove-media";
+      removeButton.type = "button";
+      removeButton.setAttribute("aria-label", "Sprachmemo entfernen");
+      removeButton.textContent = "×";
+      removeButton.addEventListener("click", () => removePendingMedia(item.id));
+      preview.append(audio, removeButton);
+      audioPreviews.append(preview);
+    }
+  });
+
+  updateMediaCount();
+}
+
+function clearPendingMedia() {
+  state.pendingMedia.forEach((item) => {
+    if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+  });
+  state.pendingMedia = [];
+  imagePreviews.replaceChildren();
+  audioPreviews.replaceChildren();
+  mediaMessage.textContent = "";
+  updateMediaCount();
+}
+
+function loadImage(file) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    const url = URL.createObjectURL(file);
+    image.addEventListener("load", () => {
+      URL.revokeObjectURL(url);
+      resolve(image);
+    });
+    image.addEventListener("error", () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("Bild konnte nicht gelesen werden"));
+    });
+    image.src = url;
+  });
+}
+
+async function compressImage(file) {
+  const image = await loadImage(file);
+  const maxEdge = 1600;
+  const scale = Math.min(1, maxEdge / Math.max(image.naturalWidth, image.naturalHeight));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+  canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => blob ? resolve(blob) : reject(new Error("Bildkomprimierung fehlgeschlagen")),
+      "image/jpeg",
+      0.82,
+    );
+  });
+}
+
+imageButton.addEventListener("click", () => imageInput.click());
+imageInput.addEventListener("change", async () => {
+  const existingImages = state.pendingMedia.filter((item) => item.type === "image").length;
+  const availableSlots = Math.max(0, 6 - existingImages);
+  const files = [...imageInput.files].slice(0, availableSlots);
+  imageInput.value = "";
+
+  if (availableSlots === 0) {
+    mediaMessage.textContent = "Pro Eintrag sind maximal 6 Bilder möglich.";
+    return;
+  }
+
+  imageButton.disabled = true;
+  saveButton.disabled = true;
+  mediaMessage.textContent = "Bilder werden vorbereitet …";
+  let failures = 0;
+  for (const file of files) {
+    try {
+      const blob = await compressImage(file);
+      state.pendingMedia.push({
+        id: createId(),
+        type: "image",
+        blob,
+        name: file.name.replace(/\.[^.]+$/, "") + ".jpg",
+        previewUrl: URL.createObjectURL(blob),
+        createdAt: new Date().toISOString(),
+      });
+    } catch {
+      failures += 1;
+    }
+  }
+  imageButton.disabled = false;
+  saveButton.disabled = false;
+  renderPendingMedia();
+  mediaMessage.textContent = failures ? `${failures} Bild(er) konnten nicht verarbeitet werden.` : "";
+});
+
+function updateRecordingTime() {
+  const seconds = Math.floor((Date.now() - recordingStartedAt) / 1000);
+  const minutesPart = String(Math.floor(seconds / 60)).padStart(2, "0");
+  const secondsPart = String(seconds % 60).padStart(2, "0");
+  recordingTime.textContent = `${minutesPart}:${secondsPart}`;
+  if (seconds >= 600) stopRecording();
+}
+
+function finishRecordingUi() {
+  window.clearInterval(recordingTimer);
+  recordingTimer = null;
+  recordingStatus.hidden = true;
+  recordButton.classList.remove("recording");
+  recordButton.innerHTML = "<span>●</span> Sprachmemo";
+  recordingStream?.getTracks().forEach((track) => track.stop());
+  recordingStream = null;
+}
+
+function stopRecording() {
+  if (mediaRecorder?.state === "recording") mediaRecorder.stop();
+}
+
+async function startRecording() {
+  const audioCount = state.pendingMedia.filter((item) => item.type === "audio").length;
+  if (audioCount >= 3) {
+    mediaMessage.textContent = "Pro Eintrag sind maximal 3 Sprachmemos möglich.";
+    return;
+  }
+  if (!navigator.mediaDevices?.getUserMedia || !("MediaRecorder" in window)) {
+    mediaMessage.textContent = "Sprachaufnahmen werden in diesem Browser nicht unterstützt.";
+    return;
+  }
+
+  try {
+    recordingStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const mimeTypes = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm"];
+    const mimeType = mimeTypes.find((type) => MediaRecorder.isTypeSupported(type));
+    mediaRecorder = new MediaRecorder(recordingStream, mimeType ? { mimeType } : undefined);
+    recordingChunks = [];
+
+    mediaRecorder.addEventListener("dataavailable", (event) => {
+      if (event.data.size > 0) recordingChunks.push(event.data);
+    });
+    mediaRecorder.addEventListener("stop", () => {
+      const blob = new Blob(recordingChunks, { type: mediaRecorder.mimeType || "audio/webm" });
+      if (blob.size > 0) {
+        state.pendingMedia.push({
+          id: createId(),
+          type: "audio",
+          blob,
+          name: `Sprachmemo-${new Date().toISOString().replace(/[:.]/g, "-")}`,
+          previewUrl: URL.createObjectURL(blob),
+          createdAt: new Date().toISOString(),
+        });
+        renderPendingMedia();
+      }
+      finishRecordingUi();
+    });
+    mediaRecorder.addEventListener("error", () => {
+      mediaMessage.textContent = "Bei der Aufnahme ist ein Fehler aufgetreten.";
+      finishRecordingUi();
+    });
+
+    mediaRecorder.start(1000);
+    recordingStartedAt = Date.now();
+    recordingTime.textContent = "00:00";
+    recordingStatus.hidden = false;
+    recordButton.classList.add("recording");
+    recordButton.innerHTML = "<span>■</span> Aufnahme stoppen";
+    recordingTimer = window.setInterval(updateRecordingTime, 1000);
+    mediaMessage.textContent = "";
+  } catch {
+    mediaMessage.textContent = "Bitte erlaube den Mikrofonzugriff, um ein Sprachmemo aufzunehmen.";
+    finishRecordingUi();
+  }
+}
+
+recordButton.addEventListener("click", () => {
+  if (mediaRecorder?.state === "recording") stopRecording();
+  else startRecording();
+});
+
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const text = textInput.value.trim();
 
-  if (!text) {
-    formMessage.textContent = "Schreib noch ein paar Worte zu deinem Tag.";
+  if (!text && state.pendingMedia.length === 0) {
+    formMessage.textContent = "Schreib ein paar Worte oder füge eine Erinnerung hinzu.";
     textInput.focus();
     return;
   }
 
+  if (mediaRecorder?.state === "recording") {
+    mediaMessage.textContent = "Bitte beende zuerst die laufende Sprachaufnahme.";
+    return;
+  }
+
   const entry = {
-    id: crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
+    id: createId(),
     mood: state.mood,
     moodScore: state.moodScore,
     emoji: state.emoji,
     tag: state.tag,
     text,
+    mediaIds: state.pendingMedia.map((item) => item.id),
     createdAt: new Date().toISOString(),
   };
 
   try {
-    await JournalDB.putEntry(entry);
+    const media = state.pendingMedia.map(({ previewUrl, ...item }) => ({ ...item, entryId: entry.id }));
+    await JournalDB.putEntryWithMedia(entry, media);
     state.entries.push(entry);
     resetForm();
     formMessage.textContent = "Dein Eintrag wurde gespeichert. ✦";

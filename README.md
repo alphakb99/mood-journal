@@ -6,6 +6,8 @@ Eine kleine, mobile Journal-Web-App. Der erste Stand unterstützt:
 - Text und Kategorien für Einträge
 - lokale Speicherung über IndexedDB mit automatischer Übernahme alter Einträge
 - vollständiger JSON-Export und Import für Backups
+- bis zu 6 komprimierte Bilder pro Eintrag
+- bis zu 3 Sprachmemos pro Eintrag mit maximal 10 Minuten Aufnahmezeit
 - chronologische Timeline
 - helle und dunkle Darstellung
 
@@ -18,7 +20,5 @@ Persönliche Einträge werden ausschließlich in IndexedDB im jeweiligen Browser
 ## Nächste Schritte
 
 - installierbare PWA und Offline-Modus
-- Bilder über Kamera oder Dateiauswahl
-- Sprachnotizen über `MediaRecorder`
 - Kalender und Urlaubssammlungen
 - verschlüsseltes Backup

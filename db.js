@@ -81,6 +81,14 @@ const JournalDB = (() => {
     await transactionAsPromise(transaction);
   }
 
+  async function putEntryWithMedia(entry, media) {
+    const transaction = database.transaction(["entries", "media"], "readwrite");
+    transaction.objectStore("entries").put(entry);
+    const mediaStore = transaction.objectStore("media");
+    media.forEach((item) => mediaStore.put(item));
+    await transactionAsPromise(transaction);
+  }
+
   async function deleteEntry(id) {
     const transaction = database.transaction(["entries", "media"], "readwrite");
     transaction.objectStore("entries").delete(id);
@@ -114,6 +122,7 @@ const JournalDB = (() => {
     getAllMedia: () => getAll("media"),
     putEntry: (entry) => put("entries", entry),
     putMedia: (media) => put("media", media),
+    putEntryWithMedia,
     deleteEntry,
     replaceAll,
   };
