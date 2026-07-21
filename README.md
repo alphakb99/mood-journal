@@ -2,7 +2,7 @@
 
 Eine kleine, mobile Journal-Web-App. Der erste Stand unterstützt:
 
-- tägliche Mood-Auswahl
+- tägliche Stimmungsskala von 1 bis 100 mit Live-Anzeige
 - Text und Kategorien für Einträge
 - lokale Speicherung im Browser
 - chronologische Timeline

@@ -46,12 +46,17 @@ h1 { margin: 0; font-size: clamp(2.4rem, 9vw, 4rem); line-height: 1.04; letter-s
 .entry-card { padding: clamp(20px, 5vw, 36px); background: color-mix(in srgb, var(--surface) 88%, transparent); border: 1px solid rgba(255,255,255,.8); border-radius: 28px; box-shadow: var(--shadow); }
 .mood-fieldset { margin: 0 0 30px; padding: 0; border: 0; }
 .mood-fieldset legend, .writing-label { display: block; margin-bottom: 14px; font-weight: 600; }
-.mood-picker { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
-.mood { padding: 12px 3px 10px; border: 1px solid transparent; border-radius: 16px; background: transparent; cursor: pointer; transition: .2s ease; }
-.mood span { display: block; filter: grayscale(.25); font-size: clamp(1.8rem, 7vw, 2.6rem); transition: .2s ease; }
-.mood small { display: block; margin-top: 5px; color: var(--muted); font-size: .68rem; }
-.mood:hover, .mood.selected { background: var(--surface-soft); border-color: var(--line); transform: translateY(-2px); }
-.mood.selected span { filter: none; transform: scale(1.08); }
+.mood-slider-card { padding: 18px 20px 16px; border: 1px solid var(--line); border-radius: 20px; background: rgba(255,255,255,.35); }
+.mood-value-row { display: flex; align-items: center; gap: 13px; margin-bottom: 18px; }
+.mood-value-emoji { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 17px; background: var(--surface-soft); font-size: 2rem; }
+.mood-value-row strong { display: block; font-size: 1.75rem; line-height: 1; }
+.mood-value-row strong small { margin-left: 2px; color: var(--muted); font-size: .75rem; font-weight: 500; }
+.mood-value-row div > span { display: block; margin-top: 5px; color: var(--muted); font-size: .78rem; }
+.mood-slider { --mood-progress: 49%; width: 100%; height: 8px; margin: 3px 0; border-radius: 999px; outline: 0; appearance: none; background: linear-gradient(90deg, var(--accent) 0 var(--mood-progress), var(--line) var(--mood-progress) 100%); cursor: pointer; }
+.mood-slider::-webkit-slider-thumb { width: 24px; height: 24px; border: 4px solid var(--surface); border-radius: 50%; appearance: none; background: var(--accent); box-shadow: 0 2px 8px rgba(49,56,47,.25); }
+.mood-slider::-moz-range-thumb { width: 17px; height: 17px; border: 4px solid var(--surface); border-radius: 50%; background: var(--accent); box-shadow: 0 2px 8px rgba(49,56,47,.25); }
+.mood-slider:focus-visible { box-shadow: 0 0 0 4px rgba(109,130,104,.16); }
+.mood-scale { display: flex; justify-content: space-between; margin-top: 9px; color: var(--muted); font-size: .68rem; }
 
 textarea { width: 100%; min-height: 175px; resize: vertical; padding: 18px; border: 1px solid var(--line); border-radius: 17px; outline: 0; background: rgba(255,255,255,.55); color: var(--text); line-height: 1.65; transition: border .2s, box-shadow .2s; }
 textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(109,130,104,.12); }
@@ -84,7 +89,9 @@ textarea::placeholder { color: #aaa69d; }
 .entry-date { font-size: .82rem; }
 .delete-button { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 1.3rem; }
 .entry-text { margin: 14px 0; white-space: pre-wrap; line-height: 1.6; }
-.entry-tag { display: inline-block; color: var(--accent-dark); font-size: .72rem; }
+.entry-details { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.entry-score, .entry-tag { display: inline-block; color: var(--accent-dark); font-size: .72rem; }
+.entry-score { padding: 4px 8px; border-radius: 999px; background: var(--surface-soft); font-weight: 600; }
 
 .bottom-nav { position: fixed; z-index: 10; left: 50%; bottom: 18px; transform: translateX(-50%); display: grid; grid-template-columns: 1fr 64px 1fr; align-items: center; width: min(calc(100% - 32px), 430px); padding: 8px 16px; border: 1px solid rgba(255,255,255,.75); border-radius: 24px; background: rgba(255,253,249,.88); box-shadow: 0 14px 40px rgba(54,54,44,.16); backdrop-filter: blur(15px); }
 .nav-item { display: flex; flex-direction: column; align-items: center; gap: 2px; border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: .67rem; }
@@ -99,8 +106,7 @@ body.dark .bottom-nav { background: rgba(42,48,41,.9); border-color: #454c43; }
 @media (max-width: 520px) {
   .app-shell { padding-inline: 16px; }
   .topbar { height: 70px; }
-  .mood-picker { gap: 2px; }
-  .mood small { font-size: .59rem; }
+  .mood-slider-card { padding-inline: 16px; }
   .writing-meta span:first-child { display: none; }
   .writing-meta { justify-content: flex-end; }
 }

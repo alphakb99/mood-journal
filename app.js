@@ -2,8 +2,9 @@ const STORAGE_KEY = "bei-mir-journal-entries-v1";
 const THEME_KEY = "bei-mir-theme";
 
 const state = {
-  mood: null,
-  emoji: null,
+  mood: "ausgeglichen",
+  moodScore: 50,
+  emoji: "🙂",
   tag: null,
   entries: readEntries(),
 };
@@ -17,6 +18,10 @@ const emptyState = document.querySelector("#emptyState");
 const entryCount = document.querySelector("#entryCount");
 const entryTemplate = document.querySelector("#entryTemplate");
 const themeButton = document.querySelector("#themeButton");
+const moodSlider = document.querySelector("#moodSlider");
+const moodValue = document.querySelector("#moodValue");
+const moodEmoji = document.querySelector("#moodEmoji");
+const moodLabel = document.querySelector("#moodLabel");
 
 function readEntries() {
   try {
@@ -71,8 +76,11 @@ function renderEntries() {
     fragment.querySelector(".entry-emoji").textContent = entry.emoji;
     fragment.querySelector(".entry-date").textContent = formatEntryDate(entry.createdAt);
     fragment.querySelector(".entry-text").textContent = entry.text;
+    const score = fragment.querySelector(".entry-score");
+    score.textContent = entry.moodScore ? `${entry.moodScore}/100` : "";
+    score.hidden = !entry.moodScore;
     const tag = fragment.querySelector(".entry-tag");
-    tag.textContent = entry.tag ? `# ${entry.tag}` : entry.mood;
+    tag.textContent = entry.tag ? `# ${entry.tag}` : entry.mood ?? "";
     fragment.querySelector(".delete-button").addEventListener("click", () => deleteEntry(entry.id));
     timeline.append(fragment);
   });
@@ -87,10 +95,9 @@ function deleteEntry(id) {
 
 function resetForm() {
   form.reset();
-  state.mood = null;
-  state.emoji = null;
+  updateMood(50);
   state.tag = null;
-  document.querySelectorAll(".mood, .tag").forEach((button) => button.classList.remove("selected"));
+  document.querySelectorAll(".tag").forEach((button) => button.classList.remove("selected"));
   characterCount.textContent = "0 / 3000";
 }
 
@@ -100,15 +107,28 @@ document.querySelectorAll("[data-navigate]").forEach((button) => {
   button.addEventListener("click", () => navigate(button.dataset.navigate));
 });
 
-document.querySelectorAll(".mood").forEach((button) => {
-  button.addEventListener("click", () => {
-    document.querySelectorAll(".mood").forEach((item) => item.classList.remove("selected"));
-    button.classList.add("selected");
-    state.mood = button.dataset.mood;
-    state.emoji = button.dataset.emoji;
-    formMessage.textContent = "";
-  });
-});
+function getMoodDetails(score) {
+  if (score <= 20) return { label: "Sehr schwer", mood: "sehr schwer", emoji: "😔" };
+  if (score <= 40) return { label: "Eher schwer", mood: "eher schwer", emoji: "😕" };
+  if (score <= 60) return { label: "Ausgeglichen", mood: "ausgeglichen", emoji: "🙂" };
+  if (score <= 80) return { label: "Gut", mood: "gut", emoji: "😊" };
+  return { label: "Großartig", mood: "großartig", emoji: "🥰" };
+}
+
+function updateMood(value) {
+  const score = Number(value);
+  const details = getMoodDetails(score);
+  state.moodScore = score;
+  state.mood = details.mood;
+  state.emoji = details.emoji;
+  moodSlider.value = score;
+  moodSlider.style.setProperty("--mood-progress", `${((score - 1) / 99) * 100}%`);
+  moodValue.textContent = score;
+  moodEmoji.textContent = details.emoji;
+  moodLabel.textContent = details.label;
+}
+
+moodSlider.addEventListener("input", () => updateMood(moodSlider.value));
 
 document.querySelectorAll(".tag").forEach((button) => {
   button.addEventListener("click", () => {
@@ -127,12 +147,6 @@ form.addEventListener("submit", (event) => {
   event.preventDefault();
   const text = textInput.value.trim();
 
-  if (!state.mood) {
-    formMessage.textContent = "Bitte wähle zuerst deine Stimmung aus.";
-    document.querySelector("#moodPicker").scrollIntoView({ behavior: "smooth", block: "center" });
-    return;
-  }
-
   if (!text) {
     formMessage.textContent = "Schreib noch ein paar Worte zu deinem Tag.";
     textInput.focus();
@@ -142,6 +156,7 @@ form.addEventListener("submit", (event) => {
   state.entries.push({
     id: crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
     mood: state.mood,
+    moodScore: state.moodScore,
     emoji: state.emoji,
     tag: state.tag,
     text,
@@ -167,4 +182,5 @@ themeButton.addEventListener("click", () => {
 });
 
 applyTheme(localStorage.getItem(THEME_KEY) ?? "light");
+updateMood(50);
 renderEntries();

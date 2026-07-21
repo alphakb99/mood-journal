@@ -27,12 +27,16 @@
           <form class="entry-card" id="entryForm">
             <fieldset class="mood-fieldset">
               <legend>Deine Stimmung</legend>
-              <div class="mood-picker" id="moodPicker">
-                <button type="button" class="mood" data-mood="schwer" data-emoji="😔"><span>😔</span><small>Schwer</small></button>
-                <button type="button" class="mood" data-mood="ruhig" data-emoji="😌"><span>😌</span><small>Ruhig</small></button>
-                <button type="button" class="mood" data-mood="okay" data-emoji="🙂"><span>🙂</span><small>Okay</small></button>
-                <button type="button" class="mood" data-mood="gut" data-emoji="😊"><span>😊</span><small>Gut</small></button>
-                <button type="button" class="mood" data-mood="glücklich" data-emoji="🥰"><span>🥰</span><small>Glücklich</small></button>
+              <div class="mood-slider-card" id="moodPicker">
+                <div class="mood-value-row" aria-live="polite">
+                  <span class="mood-value-emoji" id="moodEmoji">🙂</span>
+                  <div>
+                    <strong><span id="moodValue">50</span><small>/100</small></strong>
+                    <span id="moodLabel">Ausgeglichen</span>
+                  </div>
+                </div>
+                <input id="moodSlider" class="mood-slider" type="range" min="1" max="100" value="50" aria-label="Stimmung von 1 bis 100" />
+                <div class="mood-scale" aria-hidden="true"><span>Sehr schwer</span><span>Großartig</span></div>
               </div>
             </fieldset>
 
@@ -89,7 +93,7 @@
             <button class="delete-button" type="button" aria-label="Eintrag löschen">×</button>
           </div>
           <p class="entry-text"></p>
-          <span class="entry-tag"></span>
+          <div class="entry-details"><span class="entry-score"></span><span class="entry-tag"></span></div>
         </div>
       </article>
     </template>
