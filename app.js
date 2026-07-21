@@ -7,6 +7,7 @@ const state = {
   emoji: "🙂",
   tag: null,
   entries: [],
+  todos: [],
   pendingMedia: [],
 };
 
@@ -39,6 +40,13 @@ const recordingStatus = document.querySelector("#recordingStatus");
 const recordingTime = document.querySelector("#recordingTime");
 const mediaCount = document.querySelector("#mediaCount");
 const mediaMessage = document.querySelector("#mediaMessage");
+const todoForm = document.querySelector("#todoForm");
+const todoInput = document.querySelector("#todoInput");
+const todoList = document.querySelector("#todoList");
+const todoEmpty = document.querySelector("#todoEmpty");
+const todoProgress = document.querySelector("#todoProgress");
+const todoMessage = document.querySelector("#todoMessage");
+const todoTimelineTemplate = document.querySelector("#todoTimelineTemplate");
 
 let mediaRecorder = null;
 let recordingStream = null;
@@ -65,6 +73,13 @@ function formatEntryDate(value) {
   }).format(new Date(value));
 }
 
+function localDateKey(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 function navigate(viewName) {
   document.querySelectorAll(".view").forEach((view) => {
     view.classList.toggle("active", view.dataset.view === viewName);
@@ -80,7 +95,8 @@ async function renderEntries() {
   timelineObjectUrls.forEach((url) => URL.revokeObjectURL(url));
   timelineObjectUrls = [];
   timeline.replaceChildren();
-  const entries = [...state.entries].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  const entries = [...state.entries];
+  const completedTodos = state.todos.filter((todo) => todo.completed && todo.completedAt);
   let mediaItems = [];
   try {
     mediaItems = await JournalDB.getAllMedia();
@@ -92,11 +108,28 @@ async function renderEntries() {
     if (!mediaByEntry.has(item.entryId)) mediaByEntry.set(item.entryId, []);
     mediaByEntry.get(item.entryId).push(item);
   });
-  emptyState.hidden = entries.length > 0;
-  timeline.hidden = entries.length === 0;
-  entryCount.textContent = `${entries.length} ${entries.length === 1 ? "Eintrag" : "Einträge"}`;
+  const timelineItems = [
+    ...entries.map((entry) => ({ type: "entry", date: entry.createdAt, value: entry })),
+    ...completedTodos.map((todo) => ({ type: "todo", date: todo.completedAt, value: todo })),
+  ].sort((a, b) => new Date(b.date) - new Date(a.date));
 
-  entries.forEach((entry) => {
+  emptyState.hidden = timelineItems.length > 0;
+  timeline.hidden = timelineItems.length === 0;
+  const entryLabel = `${entries.length} ${entries.length === 1 ? "Eintrag" : "Einträge"}`;
+  const todoLabel = `${completedTodos.length} erledigt`;
+  entryCount.textContent = `${entryLabel} · ${todoLabel}`;
+
+  timelineItems.forEach((timelineItem) => {
+    if (timelineItem.type === "todo") {
+      const todo = timelineItem.value;
+      const fragment = todoTimelineTemplate.content.cloneNode(true);
+      fragment.querySelector(".entry-date").textContent = formatEntryDate(todo.completedAt);
+      fragment.querySelector(".todo-text").textContent = todo.text;
+      timeline.append(fragment);
+      return;
+    }
+
+    const entry = timelineItem.value;
     const fragment = entryTemplate.content.cloneNode(true);
     fragment.querySelector(".entry-emoji").textContent = entry.emoji;
     fragment.querySelector(".entry-date").textContent = formatEntryDate(entry.createdAt);
@@ -130,6 +163,67 @@ async function renderEntries() {
     fragment.querySelector(".delete-button").addEventListener("click", () => deleteEntry(entry.id));
     timeline.append(fragment);
   });
+}
+
+function renderTodos() {
+  const todayTodos = state.todos
+    .filter((todo) => todo.date === localDateKey())
+    .sort((a, b) => Number(a.completed) - Number(b.completed) || new Date(a.createdAt) - new Date(b.createdAt));
+  const completedCount = todayTodos.filter((todo) => todo.completed).length;
+  todoList.replaceChildren();
+  todoEmpty.hidden = todayTodos.length > 0;
+  todoProgress.textContent = `${completedCount} von ${todayTodos.length}`;
+
+  todayTodos.forEach((todo) => {
+    const item = document.createElement("div");
+    item.className = `todo-item${todo.completed ? " completed" : ""}`;
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = todo.completed;
+    checkbox.setAttribute("aria-label", `${todo.text} als ${todo.completed ? "offen" : "erledigt"} markieren`);
+    checkbox.addEventListener("change", () => toggleTodo(todo.id, checkbox.checked));
+    const text = document.createElement("span");
+    text.textContent = todo.text;
+    const deleteButton = document.createElement("button");
+    deleteButton.className = "todo-delete";
+    deleteButton.type = "button";
+    deleteButton.setAttribute("aria-label", "Aufgabe löschen");
+    deleteButton.textContent = "×";
+    deleteButton.addEventListener("click", () => deleteTodo(todo.id));
+    item.append(checkbox, text, deleteButton);
+    todoList.append(item);
+  });
+}
+
+async function toggleTodo(id, completed) {
+  const current = state.todos.find((todo) => todo.id === id);
+  if (!current) return;
+  const updated = {
+    ...current,
+    completed,
+    completedAt: completed ? new Date().toISOString() : null,
+  };
+  try {
+    await JournalDB.putTodo(updated);
+    state.todos = state.todos.map((todo) => todo.id === id ? updated : todo);
+    renderTodos();
+    renderEntries();
+    todoMessage.textContent = completed ? "Aufgabe erledigt und zur Timeline hinzugefügt. ✦" : "Aufgabe wieder geöffnet.";
+  } catch {
+    todoMessage.textContent = "Die Aufgabe konnte nicht aktualisiert werden.";
+    renderTodos();
+  }
+}
+
+async function deleteTodo(id) {
+  try {
+    await JournalDB.deleteTodo(id);
+    state.todos = state.todos.filter((todo) => todo.id !== id);
+    renderTodos();
+    renderEntries();
+  } catch {
+    todoMessage.textContent = "Die Aufgabe konnte nicht gelöscht werden.";
+  }
 }
 
 async function deleteEntry(id) {
@@ -197,6 +291,31 @@ textInput.addEventListener("input", () => {
 function createId() {
   return crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
 }
+
+todoForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const text = todoInput.value.trim();
+  if (!text) return;
+
+  const todo = {
+    id: createId(),
+    text,
+    date: localDateKey(),
+    completed: false,
+    completedAt: null,
+    createdAt: new Date().toISOString(),
+  };
+
+  try {
+    await JournalDB.putTodo(todo);
+    state.todos.push(todo);
+    todoForm.reset();
+    todoMessage.textContent = "";
+    renderTodos();
+  } catch {
+    todoMessage.textContent = "Die Aufgabe konnte nicht gespeichert werden.";
+  }
+});
 
 function updateMediaCount() {
   const count = state.pendingMedia.length;
@@ -482,10 +601,11 @@ async function createBackup() {
     })));
     const backup = {
       format: "bei-mir-journal-backup",
-      version: 1,
+      version: 2,
       exportedAt: new Date().toISOString(),
       entries: state.entries,
       media: portableMedia,
+      todos: state.todos,
     };
     const file = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(file);
@@ -496,7 +616,7 @@ async function createBackup() {
     link.click();
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    dataMessage.textContent = `${state.entries.length} Einträge wurden exportiert.`;
+    dataMessage.textContent = `${state.entries.length} Einträge und ${state.todos.length} Aufgaben wurden exportiert.`;
   } catch {
     dataMessage.textContent = "Das Backup konnte nicht erstellt werden.";
   }
@@ -518,16 +638,22 @@ async function restoreBackup(file) {
       blob: typeof item.blob === "string" ? dataUrlToBlob(item.blob) : item.blob,
     }));
     const currentMedia = await JournalDB.getAllMedia();
+    const currentTodos = await JournalDB.getAllTodos();
     const entriesById = new Map(state.entries.map((entry) => [entry.id, entry]));
     backup.entries.forEach((entry) => entriesById.set(entry.id, entry));
     const mediaById = new Map(currentMedia.map((item) => [item.id, item]));
     importedMedia.forEach((item) => mediaById.set(item.id, item));
+    const todosById = new Map(currentTodos.map((todo) => [todo.id, todo]));
+    (backup.todos ?? []).forEach((todo) => todosById.set(todo.id, todo));
     const restoredEntries = [...entriesById.values()];
+    const restoredTodos = [...todosById.values()];
 
-    await JournalDB.replaceAll(restoredEntries, [...mediaById.values()]);
+    await JournalDB.replaceAll(restoredEntries, [...mediaById.values()], restoredTodos);
     state.entries = restoredEntries;
+    state.todos = restoredTodos;
+    renderTodos();
     renderEntries();
-    dataMessage.textContent = `${backup.entries.length} Einträge wurden aus dem Backup übernommen.`;
+    dataMessage.textContent = `${backup.entries.length} Einträge und ${(backup.todos ?? []).length} Aufgaben wurden übernommen.`;
   } catch {
     dataMessage.textContent = "Diese Datei ist kein gültiges Journal-Backup.";
   } finally {
@@ -584,7 +710,11 @@ async function initializeApp() {
   try {
     const migratedEntries = await JournalDB.init(STORAGE_KEY);
     state.entries = await JournalDB.getAllEntries();
+    state.todos = await JournalDB.getAllTodos();
+    renderTodos();
     renderEntries();
+    todoInput.disabled = false;
+    todoForm.querySelector("button").disabled = false;
     saveButton.disabled = false;
     exportButton.disabled = false;
     importButton.disabled = false;
