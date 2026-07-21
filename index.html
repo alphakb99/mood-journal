@@ -54,7 +54,7 @@
               <button class="tag" type="button" data-tag="Urlaub">⌖ Urlaub</button>
             </div>
 
-            <button class="primary-button" type="submit">Eintrag speichern</button>
+            <button class="primary-button" id="saveButton" type="submit" disabled>Eintrag speichern</button>
             <p class="form-message" id="formMessage" role="status"></p>
           </form>
         </section>
@@ -74,6 +74,24 @@
             <button class="secondary-button" type="button" data-navigate="today">Ersten Eintrag schreiben</button>
           </div>
           <div class="timeline" id="timeline"></div>
+
+          <section class="data-card" aria-labelledby="dataTitle">
+            <div class="data-card-heading">
+              <div>
+                <p class="eyebrow">Privat & lokal</p>
+                <h2 id="dataTitle">Datensicherung</h2>
+              </div>
+              <span class="storage-indicator" id="storageIndicator">Wird geprüft …</span>
+            </div>
+            <p class="data-description">Erstelle regelmäßig ein Backup deiner Einträge. Die Datei kann später auf diesem oder einem anderen Gerät wieder importiert werden.</p>
+            <div class="data-actions">
+              <button class="secondary-button" id="exportButton" type="button" disabled>Backup exportieren</button>
+              <button class="secondary-button" id="importButton" type="button" disabled>Backup importieren</button>
+              <button class="text-button" id="persistButton" type="button" disabled>Speicher schützen</button>
+              <input id="importFile" type="file" accept="application/json,.json" hidden />
+            </div>
+            <p class="data-message" id="dataMessage" role="status"></p>
+          </section>
         </section>
       </main>
 
@@ -98,6 +116,7 @@
       </article>
     </template>
 
+    <script src="db.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

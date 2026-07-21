@@ -6,7 +6,7 @@ const state = {
   moodScore: 50,
   emoji: "🙂",
   tag: null,
-  entries: readEntries(),
+  entries: [],
 };
 
 const form = document.querySelector("#entryForm");
@@ -22,18 +22,13 @@ const moodSlider = document.querySelector("#moodSlider");
 const moodValue = document.querySelector("#moodValue");
 const moodEmoji = document.querySelector("#moodEmoji");
 const moodLabel = document.querySelector("#moodLabel");
-
-function readEntries() {
-  try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY)) ?? [];
-  } catch {
-    return [];
-  }
-}
-
-function saveEntries() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state.entries));
-}
+const exportButton = document.querySelector("#exportButton");
+const importButton = document.querySelector("#importButton");
+const importFile = document.querySelector("#importFile");
+const persistButton = document.querySelector("#persistButton");
+const storageIndicator = document.querySelector("#storageIndicator");
+const dataMessage = document.querySelector("#dataMessage");
+const saveButton = document.querySelector("#saveButton");
 
 function formatToday() {
   return new Intl.DateTimeFormat("de-DE", {
@@ -86,11 +81,15 @@ function renderEntries() {
   });
 }
 
-function deleteEntry(id) {
+async function deleteEntry(id) {
   if (!window.confirm("Möchtest du diesen Eintrag wirklich löschen?")) return;
-  state.entries = state.entries.filter((entry) => entry.id !== id);
-  saveEntries();
-  renderEntries();
+  try {
+    await JournalDB.deleteEntry(id);
+    state.entries = state.entries.filter((entry) => entry.id !== id);
+    renderEntries();
+  } catch {
+    dataMessage.textContent = "Der Eintrag konnte nicht gelöscht werden.";
+  }
 }
 
 function resetForm() {
@@ -143,7 +142,7 @@ textInput.addEventListener("input", () => {
   characterCount.textContent = `${textInput.value.length} / 3000`;
 });
 
-form.addEventListener("submit", (event) => {
+form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const text = textInput.value.trim();
 
@@ -153,7 +152,7 @@ form.addEventListener("submit", (event) => {
     return;
   }
 
-  state.entries.push({
+  const entry = {
     id: crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
     mood: state.mood,
     moodScore: state.moodScore,
@@ -161,11 +160,127 @@ form.addEventListener("submit", (event) => {
     tag: state.tag,
     text,
     createdAt: new Date().toISOString(),
+  };
+
+  try {
+    await JournalDB.putEntry(entry);
+    state.entries.push(entry);
+    resetForm();
+    formMessage.textContent = "Dein Eintrag wurde gespeichert. ✦";
+    window.setTimeout(() => navigate("entries"), 650);
+  } catch {
+    formMessage.textContent = "Speichern fehlgeschlagen. Bitte versuche es erneut.";
+  }
+});
+
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.addEventListener("load", () => resolve(reader.result));
+    reader.addEventListener("error", () => reject(reader.error));
+    reader.readAsDataURL(blob);
   });
-  saveEntries();
-  resetForm();
-  formMessage.textContent = "Dein Eintrag wurde gespeichert. ✦";
-  window.setTimeout(() => navigate("entries"), 650);
+}
+
+function dataUrlToBlob(dataUrl) {
+  const [header, content] = dataUrl.split(",");
+  const mimeType = header.match(/data:(.*?);base64/)?.[1] ?? "application/octet-stream";
+  const binary = atob(content);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return new Blob([bytes], { type: mimeType });
+}
+
+async function createBackup() {
+  dataMessage.textContent = "Backup wird erstellt …";
+  try {
+    const media = await JournalDB.getAllMedia();
+    const portableMedia = await Promise.all(media.map(async (item) => ({
+      ...item,
+      blob: await blobToDataUrl(item.blob),
+    })));
+    const backup = {
+      format: "bei-mir-journal-backup",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      entries: state.entries,
+      media: portableMedia,
+    };
+    const file = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(file);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `bei-mir-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    dataMessage.textContent = `${state.entries.length} Einträge wurden exportiert.`;
+  } catch {
+    dataMessage.textContent = "Das Backup konnte nicht erstellt werden.";
+  }
+}
+
+function validateBackup(backup) {
+  if (backup?.format !== "bei-mir-journal-backup" || !Array.isArray(backup.entries)) {
+    throw new Error("Ungültiges Backup");
+  }
+  return backup;
+}
+
+async function restoreBackup(file) {
+  dataMessage.textContent = "Backup wird geprüft …";
+  try {
+    const backup = validateBackup(JSON.parse(await file.text()));
+    const importedMedia = (backup.media ?? []).map((item) => ({
+      ...item,
+      blob: typeof item.blob === "string" ? dataUrlToBlob(item.blob) : item.blob,
+    }));
+    const currentMedia = await JournalDB.getAllMedia();
+    const entriesById = new Map(state.entries.map((entry) => [entry.id, entry]));
+    backup.entries.forEach((entry) => entriesById.set(entry.id, entry));
+    const mediaById = new Map(currentMedia.map((item) => [item.id, item]));
+    importedMedia.forEach((item) => mediaById.set(item.id, item));
+    const restoredEntries = [...entriesById.values()];
+
+    await JournalDB.replaceAll(restoredEntries, [...mediaById.values()]);
+    state.entries = restoredEntries;
+    renderEntries();
+    dataMessage.textContent = `${backup.entries.length} Einträge wurden aus dem Backup übernommen.`;
+  } catch {
+    dataMessage.textContent = "Diese Datei ist kein gültiges Journal-Backup.";
+  } finally {
+    importFile.value = "";
+  }
+}
+
+async function updateStorageStatus() {
+  if (!navigator.storage) {
+    storageIndicator.textContent = "Lokal gespeichert";
+    persistButton.hidden = true;
+    return;
+  }
+
+  const [persistent, estimate] = await Promise.all([
+    navigator.storage.persisted?.() ?? false,
+    navigator.storage.estimate?.() ?? {},
+  ]);
+  const usedMb = estimate.usage ? Math.max(0.1, estimate.usage / 1024 / 1024).toFixed(1) : null;
+  storageIndicator.textContent = persistent ? `Geschützt${usedMb ? ` · ${usedMb} MB` : ""}` : `Lokal${usedMb ? ` · ${usedMb} MB` : ""}`;
+  persistButton.hidden = persistent || typeof navigator.storage.persist !== "function";
+}
+
+exportButton.addEventListener("click", createBackup);
+importButton.addEventListener("click", () => importFile.click());
+importFile.addEventListener("change", () => {
+  if (importFile.files[0]) restoreBackup(importFile.files[0]);
+});
+persistButton.addEventListener("click", async () => {
+  const persistent = await navigator.storage.persist();
+  dataMessage.textContent = persistent
+    ? "Der Browser schützt deine lokalen Journaldaten jetzt besser."
+    : "Der Browser hat keinen dauerhaften Speicher zugesagt. Regelmäßige Backups bleiben wichtig.";
+  await updateStorageStatus();
 });
 
 function applyTheme(theme) {
@@ -181,6 +296,26 @@ themeButton.addEventListener("click", () => {
   applyTheme(theme);
 });
 
-applyTheme(localStorage.getItem(THEME_KEY) ?? "light");
-updateMood(50);
-renderEntries();
+async function initializeApp() {
+  applyTheme(localStorage.getItem(THEME_KEY) ?? "light");
+  updateMood(50);
+
+  try {
+    const migratedEntries = await JournalDB.init(STORAGE_KEY);
+    state.entries = await JournalDB.getAllEntries();
+    renderEntries();
+    saveButton.disabled = false;
+    exportButton.disabled = false;
+    importButton.disabled = false;
+    persistButton.disabled = false;
+    if (migratedEntries > 0) {
+      dataMessage.textContent = `${migratedEntries} bisherige Einträge wurden sicher übernommen.`;
+    }
+    await updateStorageStatus();
+  } catch {
+    formMessage.textContent = "Der lokale Journalspeicher konnte nicht geöffnet werden.";
+    storageIndicator.textContent = "Speicherfehler";
+  }
+}
+
+initializeApp();
